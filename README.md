@@ -43,6 +43,22 @@ Deploy a fresh Microsoft Sentinel workspace to your Azure Subscription
 .\.azure\deploy\Deploy-Services.ps1 -ResourceGroup sentinel-jamf -Location westus
 ```
 
+### Create `config.toml`
+
+1. Copy the [config.template.toml](./WorkerApp/config.template.toml) file to `config.toml`, also in the [WorkerApp](./WorkerApp/) folder.
+1. Fill the blanks in `config.toml` using the information shown on the connector page
+
+```toml
+[Identity]
+TenantId = "<tenant_id>" # Directory (tenant) ID
+AppId = "<client_id>" # Application (client) ID
+AppSecret = "<client_secret>" # Client secret value
+
+[LogIngestion]
+EndpointUri = "<data_collection_endpoint_uri>" # Data collection endpoint, be sure to include https://
+DcrImmutableId = "<data_collection_rule_id>" # The Immutable ID for this Data Collection Rule 
+```
+
 ### Run the `WorkerApp` project
 
 ```dotnetcli
