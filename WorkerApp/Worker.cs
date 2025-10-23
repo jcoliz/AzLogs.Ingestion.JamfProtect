@@ -26,7 +26,15 @@ public partial class Worker(
             {
                 try
                 {
-                    var logs = GenerateLogs();
+                    // Grab five logs at once
+                    var logs = Enumerable.Range(1, 5).SelectMany(_ => GetLogs());
+                    
+                    if (!logs.Any())
+                    {
+                        logDone();
+                        break;
+                    }
+
                     await UploadToLogsAsync(logOptions.Value.Stream, logs, stoppingToken);
 
                     logOk();
@@ -78,7 +86,7 @@ public partial class Worker(
                         var mrecord = new CustomOneTrustMetadata()
                         {
                             IngestionTime = parseOrNone(dict["IngestionTime"].ToString()),
-                            TimeGenerated = parseOrNone(dict["TimeGenerated"].ToString()),
+                            TimeGenerated = DateTimeOffset.UtcNow,
                             AssetID = dict["AssetID"]?.ToString(),
                             CreatedDateTime = parseOrNone(dict["CreatedDateTime"].ToString()),
                             AssetOwner = dict["AssetOwner"],
@@ -177,7 +185,7 @@ public partial class Worker(
                     break;
 
                 default:
-                    logSentOk(streamName, response.Status);
+                    logSentOk(streamName, dataPoints.Count(), response.Status);
                     break;
             }
         }
@@ -196,12 +204,15 @@ public partial class Worker(
     [LoggerMessage(Level = LogLevel.Critical, Message = "{Location}: Critical failure", EventId = 1009)]
     public partial void logCritical(Exception ex,[CallerMemberName] string? location = null);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "{Location}: Sent OK {Status} to {Stream}", EventId = 1100)]
-    public partial void logSentOk(string Stream, int Status, [CallerMemberName] string? location = null);
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Location}: Sent OK {Count} logs to {Stream} Status {Status}", EventId = 1100)]
+    public partial void logSentOk(string Stream,int Count, int Status, [CallerMemberName] string? location = null);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Location}: Send failed, returned no response", EventId = 1107)]
     public partial void logSendNoResponse([CallerMemberName] string? location = null);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Location}: Send failed {Status}", EventId = 1108)]
     public partial void logSendFail(int Status, [CallerMemberName] string? location = null);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Location}: All logs sent, exiting", EventId = 1200)]
+    public partial void logDone([CallerMemberName] string? location = null);
 }
