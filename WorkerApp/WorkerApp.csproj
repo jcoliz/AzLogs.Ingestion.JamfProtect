@@ -14,8 +14,10 @@
     <PackageReference Include="Alexinea.Extensions.Configuration.Toml" Version="7.0.0" />
     <PackageReference Include="Azure.Identity" Version="1.13.0" />
     <PackageReference Include="Azure.Monitor.Ingestion" Version="1.1.2" />
+    <PackageReference Include="CsvHelper" Version="33.1.0" />
     <PackageReference Include="Microsoft.Extensions.Azure" Version="1.7.6" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.4" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.9" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="9.0.9" />
     <PackageReference Include="NSwag.MSBuild" Version="14.2.0">
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 			<PrivateAssets>all</PrivateAssets>
@@ -39,6 +41,11 @@
     <!--Register generated source code as project source code-->
     <ItemGroup>
       <Compile Include="$(ApiClientOutputFile)" />
+    </ItemGroup>
+
+    <!-- Load all files from SampleData directory as embedded files -->
+    <ItemGroup>
+      <EmbeddedResource Include="SampleData\**\*.*" />
     </ItemGroup>
 
 </Project>

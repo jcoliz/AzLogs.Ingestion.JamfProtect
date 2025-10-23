@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Azure.Monitor.Ingestion;
+using CsvHelper;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using WorkerApp.Api;
 using WorkerApp.Options;
@@ -8,6 +11,7 @@ namespace WorkerApp;
 
 public partial class Worker(
     LogsIngestionClient logsClient,
+    IFileProvider fileProvider,
     IOptions<LogIngestionOptions> logOptions,
     ILogger<Worker> logger
 ) : BackgroundService
@@ -16,21 +20,23 @@ public partial class Worker(
     {
         try
         {
+            LoadSampleData();
+
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
                     var logs = GenerateLogs();
-                    await UploadToLogsAsync(logOptions.Value.Stream,logs,stoppingToken);
+                    await UploadToLogsAsync(logOptions.Value.Stream, logs, stoppingToken);
 
                     logOk();
                 }
-                catch( Exception ex )
+                catch (Exception ex)
                 {
                     logFail(ex);
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
-            }            
+            }
         }
         catch (TaskCanceledException)
         {
@@ -39,6 +45,73 @@ public partial class Worker(
         catch (Exception ex)
         {
             logCritical(ex);
+        }
+    }
+
+    private readonly List<CustomOneTrustMetadata> sampleData = new();
+    private IEnumerator<CustomOneTrustMetadata>? sampleDataEnumerator = null;
+    
+    protected void LoadSampleData()
+    {
+        var directory = fileProvider.GetDirectoryContents("/");
+        foreach (var file in directory.Where(f => f.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)))
+        {
+            DateTimeOffset parseOrNone(string? s)
+            {
+                return DateTimeOffset.TryParse(s, out var dto) ? dto : DateTimeOffset.MinValue;
+            }
+
+            using var stream = file.CreateReadStream();
+            using var reader = new StreamReader(stream);
+
+            // Load stream into sampleData from csv source
+            using (var csv = new CsvReader(reader, CultureInfo.InvariantCulture))
+            {
+                var records = csv.GetRecords<object>();
+                foreach (var record in records)
+                {
+                    var json = System.Text.Json.JsonSerializer.Serialize(record);
+                    var dict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(json);
+
+                    try
+                    {
+                        var mrecord = new CustomOneTrustMetadata()
+                        {
+                            IngestionTime = parseOrNone(dict["IngestionTime"].ToString()),
+                            TimeGenerated = parseOrNone(dict["TimeGenerated"].ToString()),
+                            AssetID = dict["AssetID"]?.ToString(),
+                            CreatedDateTime = parseOrNone(dict["CreatedDateTime"].ToString()),
+                            AssetOwner = dict["AssetOwner"],
+                            AssetName = dict["AssetName"]?.ToString(),
+                            AssetType = dict["AssetType"]?.ToString(),
+                            AssetPermissions = dict["AssetPermissions"],
+                            AdditionalFields = dict["AdditionalFields"],
+                            Provider = dict["Provider"]?.ToString(),
+                            AssetSource = dict["AssetSource"]?.ToString(),
+                            TenantID = dict["TenantID"]?.ToString(),
+                            Workload = dict["Workload"]?.ToString(),
+                            SubWorkload = dict["SubWorkload"]?.ToString(),
+                            Location = dict["Location"]?.ToString(),
+                            Region = parseOrNone(dict["Region"].ToString()),
+                            Classification = dict["Classification"]?.ToString(),
+                            ClassificationLastScanDateTime = parseOrNone(dict["ClassificationLastScanDateTime"].ToString()),
+                            IsProtectedByDlp = bool.Parse(dict["IsProtectedByDlp"].ToString()!),
+
+                        };
+                        sampleData.Add(mrecord);
+                    }
+                    catch (Exception ex)
+                    {
+                        logFail(ex);
+                        continue;
+                    }
+                }
+            }
+        }
+
+        if (sampleData.Any())
+        {
+            sampleDataEnumerator = sampleData.GetEnumerator();
         }
     }
 
@@ -59,6 +132,25 @@ public partial class Worker(
         };
 
         return result;
+    }
+
+
+    protected ICollection<CustomOneTrustMetadata> GetLogs()
+    {
+        if (sampleDataEnumerator == null)
+        {
+            return GenerateLogs();
+        }
+
+        // All done? No more to send!
+        if (!sampleDataEnumerator.MoveNext())
+        {
+            sampleDataEnumerator.Dispose();
+            sampleDataEnumerator = null;
+            return [];
+        }
+
+        return new List<CustomOneTrustMetadata> { sampleDataEnumerator.Current };
     }
 
     public async Task UploadToLogsAsync(string streamName, IEnumerable<object> dataPoints, CancellationToken stoppingToken)
