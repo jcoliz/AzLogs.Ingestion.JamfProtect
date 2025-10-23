@@ -20,14 +20,8 @@ public partial class Worker(
             {
                 try
                 {
-                    var telemetry = GenerateTelemetryV2();
-                    await UploadToLogsAsync("Custom-jamfprotecttelemetryv2",telemetry,stoppingToken);
-
                     var logs = GenerateLogs();
-                    await UploadToLogsAsync("Custom-jamfprotectunifiedlogs",logs,stoppingToken);
-
-                    var alerts = GenerateAlerts();
-                    await UploadToLogsAsync("Custom-jamfprotectalerts",alerts,stoppingToken);
+                    await UploadToLogsAsync(logOptions.Value.Stream,logs,stoppingToken);
 
                     logOk();
                 }
@@ -48,53 +42,24 @@ public partial class Worker(
         }
     }
 
-    protected ICollection<CustomJamfprotecttelemetryv2> GenerateTelemetryV2()
+    protected ICollection<CustomOneTrustMetadata> GenerateLogs()
     {
-        var result = new List<CustomJamfprotecttelemetryv2>()
+        var now = DateTimeOffset.UtcNow;
+        var result = new List<CustomOneTrustMetadata>()
         {
             new()
             {
-                Metadata = new{ product = "product", schemaversion = "schemaversion" },
-                Host = new{ hostname = "hostname" }
+                IngestionTime = now,
+                TimeGenerated = now,
+                AssetSource = "Synthetic",
+                AssetID = Guid.NewGuid().ToString(),
+                AssetName = "Synthetic Asset",
+                AssetType = "Server"
             }
         };
 
         return result;
     }
-
-    protected ICollection<CustomJamfprotectunifiedlogs> GenerateLogs()
-    {
-        var result = new List<CustomJamfprotectunifiedlogs>()
-        {
-            new()
-            {
-                Input = new{ 
-                    host = new{ protectVersion = "protectVersion" },
-                    match = new{ severity = 1, uuid = Guid.NewGuid().ToString() }
-                }
-            }
-        };
-
-        return result;
-    }
-
-    protected ICollection<CustomJamfprotectalerts> GenerateAlerts()
-    {
-        var result = new List<CustomJamfprotectalerts>()
-        {
-            new()
-            {
-                Input = new{ 
-                    host = new{ protectVersion = "protectVersion" },
-                    match = new{ severity = 1, uuid = Guid.NewGuid().ToString() },
-                    eventType = "GPDownloadEvent"
-                }
-            }
-        };
-
-        return result;
-    }
-
 
     public async Task UploadToLogsAsync(string streamName, IEnumerable<object> dataPoints, CancellationToken stoppingToken)
     {
