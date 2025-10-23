@@ -38,4 +38,4 @@ builder.Services.AddSingleton<IFileProvider>(new EmbeddedFileProvider(Assembly.G
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();
-host.Run();
+await host.RunAsync();
